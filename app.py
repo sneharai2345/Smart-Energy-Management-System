@@ -5,8 +5,12 @@ import plotly.express as px
 from pathlib import Path
 import joblib
 import numpy as np
-from auth import create_database, register_user, login_user
-create_database()
+from auth import (
+    create_database,
+    register_user,
+    login_user,
+    reset_password
+)
 
 # ---------------- PAGE CONFIGURATION ----------------
 
@@ -58,6 +62,59 @@ if not st.session_state.logged_in:
 
             else:
                 st.error("Invalid username or password.")
+        st.divider()
+
+        with st.expander("🔑 Forgot Password?"):
+
+            st.subheader("Reset Your Password")
+
+            with st.form("forgot_password_form"):
+
+                reset_username = st.text_input(
+                    "Enter Username",
+                    key="reset_username"
+                )
+
+                recovery_code = st.text_input(
+                    "Enter Recovery Code",
+                    key="recovery_code"
+                )
+
+                new_password = st.text_input(
+                    "Enter New Password",
+                    type="password",
+                    key="reset_new_password"
+                )
+
+                confirm_new_password = st.text_input(
+                    "Confirm New Password",
+                    type="password",
+                    key="reset_confirm_password"
+                )
+
+                reset_button = st.form_submit_button(
+                    "Reset Password"
+                )
+
+            if reset_button:
+
+                if new_password != confirm_new_password:
+                    st.error("Passwords do not match.")
+
+                elif not reset_username.strip() or not recovery_code.strip():
+                    st.error("Please enter your username and recovery code.")
+
+                else:
+                    success, message = reset_password(
+                        reset_username,
+                        recovery_code,
+                        new_password
+                    )
+
+                    if success:
+                        st.success(message)
+                    else:
+                        st.error(message)
 
     # REGISTRATION PAGE
     with register_tab:
@@ -67,10 +124,12 @@ if not st.session_state.logged_in:
         with st.form("register_form"):
 
             new_username = st.text_input("Choose Username")
+
             new_password = st.text_input(
                 "Choose Password",
                 type="password"
             )
+
             confirm_password = st.text_input(
                 "Confirm Password",
                 type="password"
@@ -81,18 +140,34 @@ if not st.session_state.logged_in:
         if register_button:
 
             if new_password != confirm_password:
-
                 st.error("Passwords do not match.")
 
             else:
-
-                success, message = register_user(
+                success, message, recovery_code = register_user(
                     new_username,
                     new_password
                 )
 
                 if success:
                     st.success(message)
+
+                    st.warning(
+                        "Save your recovery code safely. "
+                        "You will need it if you forget your password."
+                    )
+
+                    st.code(recovery_code)
+
+                    st.download_button(
+                        label="📥 Download Recovery Code",
+                        data=(
+                            f"Username: {new_username}\n"
+                            f"Recovery Code: {recovery_code}"
+                        ),
+                        file_name="My_Recovery_Code.txt",
+                        mime="text/plain"
+                    )
+
                 else:
                     st.error(message)
 
@@ -105,7 +180,6 @@ if not st.session_state.logged_in:
 if "page" not in st.session_state:
     st.session_state.page = "Home"
 
-st.sidebar.title("Navigation")
 
 st.sidebar.write(
     f"Welcome, {st.session_state.username}"
@@ -235,16 +309,15 @@ st.divider()
 # ---------------- SIDEBAR ----------------
 
 section = st.sidebar.radio(
-    label="Select Dashboard Section",
-    options=[
+    "Navigation",
+    [
         "Overview",
         "Energy Analysis",
         "Carbon Analysis",
         "Model Performance",
         "Energy Calculator",
         "Quick Carbon Calculator",
-        "Energy Prediction",
-        "Project Conclusion"
+        "Energy Prediction"
     ]
 )
 
@@ -797,6 +870,37 @@ elif section == "Quick Carbon Calculator":
             "relevant country, year and activity."
         )
 
+        # Download Carbon Footprint Report
+        report = pd.DataFrame({
+            "Category": [
+                "Home Energy",
+                "Driving",
+                "Flights",
+                "Diet",
+                "Total Per Person",
+                "Total Household"
+            ],
+            "Estimated Emissions (tonnes CO2e)": [
+                home_emissions,
+                driving_emissions,
+                flight_emissions,
+                diet_emissions,
+                total_emissions,
+                household_emissions
+            ]
+        })
+
+        csv_data = report.to_csv(index=False).encode("utf-8")
+
+        st.download_button(
+            label="📥 Download Carbon Report",
+            data=csv_data,
+            file_name="Quick_Carbon_Footprint_Report.csv",
+            mime="text/csv",
+            use_container_width=True
+        )
+
+
         with st.expander("See your answers and detailed emissions breakdown"):
             answers = pd.DataFrame({
                 "Input": [
@@ -1056,70 +1160,6 @@ elif section == "Energy Prediction":
             )
 
             st.success("Next-hour energy prediction completed!")
-elif section == "Project Conclusion":
-
-    st.header("Project Conclusion")
-
-    st.write(
-        "The Smart Energy Consumption Forecasting and "
-        "Carbon Footprint Analysis System analyzes electricity "
-        "consumption data from the IIIT-Delhi Academic Building."
-    )
-
-    st.subheader("Project Objectives")
-
-    st.markdown("""
-    - Analyze historical electricity consumption.
-    - Forecast next-hour energy consumption.
-    - Compare Linear Regression and Random Forest.
-    - Estimate carbon dioxide emissions.
-    - Calculate electricity consumption and cost.
-    """)
-
-    st.subheader("Dataset Information")
-
-    col1, col2 = st.columns(2)
-
-    col1.metric("Dataset", "Smart Energy Dataset")
-    col2.metric("Building", "Academic Building")
-
-    st.subheader("Machine Learning Results")
-
-    best_mae = models.loc[models["MAE"].idxmin()]
-    best_rmse = models.loc[models["RMSE"].idxmin()]
-    best_mape = models.loc[models["MAPE"].idxmin()]
-
-    st.write("Best model based on MAE:", best_mae["Model"])
-    st.write("Best model based on RMSE:", best_rmse["Model"])
-    st.write("Best model based on MAPE:", best_mape["Model"])
-
-    st.subheader("Energy and Carbon Footprint")
-
-    col1, col2 = st.columns(2)
-
-    col1.metric(
-        "Total Energy Consumption",
-        f'{hourly["energy_kwh"].sum():,.2f} kWh'
-    )
-
-    col2.metric(
-        "Total Estimated CO₂ Emissions",
-        f'{daily["co2_kg"].sum():,.2f} kg'
-    )
-
-    st.subheader("Final Findings")
-
-    st.success(
-        "The system demonstrates how historical energy data "
-        "and machine learning can support energy forecasting "
-        "and carbon footprint analysis."
-    )
-
-    st.write(
-        "This project can help identify consumption patterns "
-        "and support more informed energy management decisions."
-    )
-
 
 # ---------------- FOOTER ----------------
 
