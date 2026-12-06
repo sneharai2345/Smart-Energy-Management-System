@@ -9,8 +9,10 @@ from auth import (
     create_database,
     register_user,
     login_user,
-    reset_password
+    reset_password,
+    
 )
+create_database()
 
 # ---------------- PAGE CONFIGURATION ----------------
 
